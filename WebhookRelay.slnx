@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/WebhookRelay.SampleReceiver/WebhookRelay.SampleReceiver.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/WebhookRelay.Api/WebhookRelay.Api.csproj" />
+    <Project Path="src/WebhookRelay.Core/WebhookRelay.Core.csproj" />
+    <Project Path="src/WebhookRelay.Worker/WebhookRelay.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WebhookRelay.Tests/WebhookRelay.Tests.csproj" />
+  </Folder>
+</Solution>
