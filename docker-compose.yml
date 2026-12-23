@@ -1,0 +1,55 @@
+# `docker compose up -d`                      → infrastructure only (run API and worker with `dotnet run`)
+# `docker compose --profile app up -d --build` → everything, including the API and the worker in containers
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_PASSWORD: relay
+      POSTGRES_DB: relay
+    ports: ["5433:5432"]       # 5433 so it does not clash with a local Postgres on 5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relay"]
+      interval: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    ports:
+      - "5672:5672"     # AMQP, used by the app
+      - "15672:15672"   # management UI: http://localhost:15672 (guest / guest)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 20
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "16686:16686"   # trace UI: http://localhost:16686
+      - "4317:4317"     # OTLP gRPC, where the API and the worker send spans
+
+  api:
+    profiles: [app]
+    build: { context: ., target: api }
+    environment:
+      ConnectionStrings__Relay: Host=postgres;Port=5432;Database=relay;Username=relay;Password=relay;Gss Encryption Mode=Disable   # no Kerberos in slim images
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    ports: ["8080:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  worker:
+    profiles: [app]
+    build: { context: ., target: worker }
+    environment:
+      ConnectionStrings__Relay: Host=postgres;Port=5432;Database=relay;Username=relay;Password=relay;Gss Encryption Mode=Disable   # no Kerberos in slim images
+      ConnectionStrings__RabbitMq: amqp://guest:guest@rabbitmq:5672
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    # Lets a subscription point at a receiver running on your machine: http://host.docker.internal:5090/hooks
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      api: { condition: service_started }   # the API applies the database migrations on start-up
